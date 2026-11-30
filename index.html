@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bathory Drug Store</title>
+<!-- ===== HIER DEINE FIREBASE-DATEN EINTRAGEN (siehe Anleitung, Schritt 3) ===== -->
+<script>
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBk6jiEXJpiuFw0mdq0-RY-WOhVTeEpNio",
+  authDomain: "bathory-drugstore.firebaseapp.com",
+  projectId: "bathory-drugstore",
+  storageBucket: "bathory-drugstore.firebasestorage.app",
+  messagingSenderId: "227951341318",
+  appId: "1:227951341318:web:58928e391ee82c589af887"
+};
+</script>
+<!-- ===== Ende Firebase-Daten ===== -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: nüchternes Werkzeug am Apothekentresen, 1924
+   IDEA: verhält sich wie der Medikamententisch im Spiel – dunkles Holz, Messingrahmen
+   PICTURE: das Werkzeug selbst – Rezeptliste und Einkaufszettel
+   COLOUR and TYPE: Nachtblau-Schwarz, Messing-Gold, Pergament für Eingaben; Josefin Sans
+   LAYOUT: Reiter oben, Liste links, Ergebnis rechts; unter 860px gestapelt */
+:root{color-scheme:dark;--bg:#0f141b;--panel:#161c24;--row:#1a2029;--line:#3a3326;--soft:#262b33;--ink:#e8e2d4;--mute:#a8a294;--gold:#c9a96a;--gold2:#e2c68a;--paper:#f3ead6;--ok:#8fc28a;--warn:#e0a86b;--bad:#e08a76}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Josefin Sans',system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:16px max(3vw,16px);border-bottom:1px solid var(--line)}
+.logo{width:44px;height:44px;border:1px solid var(--gold);display:grid;place-items:center;color:var(--gold);font-weight:700;flex:none}
+.brand{flex:1 1 240px}
+.brand small{display:block;font-size:13px;color:var(--gold)}
+.who{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}.who input{width:150px;height:36px;font-size:15px}
+.brand h1{margin:0;font-size:24px;font-weight:600;line-height:1.15}
+nav{display:flex;flex-wrap:wrap;gap:2px}
+nav a{padding:12px 14px;color:var(--mute);text-decoration:none;font-size:15px;border-bottom:2px solid transparent}
+nav a[aria-current=page]{color:var(--ink);border-color:var(--gold)}
+.status{padding:8px max(3vw,16px);font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:6px 18px;border-bottom:1px solid var(--soft)}
+.status b{color:var(--ink);font-weight:600}
+.banner{margin:14px max(3vw,16px) 0;padding:10px 14px;border:1px solid var(--warn);color:var(--warn);font-size:14px}
+main{padding:18px max(3vw,16px) 40px;max-width:1440px;margin:0 auto}
+.view{display:none}.view.on{display:block}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;align-items:start}
+.cols.left{grid-template-columns:300px minmax(0,1fr)}
+@media(max-width:860px){.cols,.cols.left{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:14px;font-weight:600;color:var(--gold);margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:baseline}
+h2 span{margin-left:auto;font-size:12px;color:var(--mute);font-weight:400}
+.card{background:var(--panel);border:1px solid var(--soft);padding:14px}
+.card+.card{margin-top:12px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mute{color:var(--mute)}
+input.f{background:var(--paper);color:#17140f;border:0;height:40px;padding:0 10px;font-size:16px;font-weight:700;width:100%}
+input.f::placeholder{color:#8a8172;font-weight:400}
+.btn{height:44px;padding:0 16px;border:1px solid var(--gold);background:transparent;color:var(--gold);font-weight:600}
+.btn.solid{background:var(--gold);color:#1a1408;border-color:var(--gold)}
+.btn:hover{border-color:var(--gold2)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;padding:0 12px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+.chip[aria-pressed=true]{background:var(--gold);color:#1a1408;border-color:var(--gold)}
+/* Planung */
+.prow{display:grid;grid-template-columns:minmax(0,1fr) 74px 74px 70px 132px;gap:10px;align-items:center;padding:7px 8px;border-bottom:1px solid var(--soft)}
+.prow.has{background:var(--row)}
+.drow{grid-template-columns:minmax(0,1fr) 90px 132px}
+.xrow .u{white-space:normal;display:flex;align-items:center;gap:8px;margin-top:4px}
+.xvk{width:90px!important;height:32px!important;font-size:14px!important}
+@media(max-width:600px){.drow{grid-template-columns:minmax(0,1fr) 120px}.drow .v{display:none}}
+.prow .n{font-weight:600}
+.prow .u{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phead{font-size:12px;color:var(--gold);padding:4px 8px}
+.step{display:flex;gap:4px;justify-content:flex-end}
+.step button{width:34px;height:36px;background:#1c232c;border:1px solid var(--line)}
+.step input{width:52px;height:36px;text-align:center;padding:0 4px}
+@media(max-width:600px){.prow{grid-template-columns:minmax(0,1fr) 120px;row-gap:2px}.prow .c,.prow .v,.prow .m{display:none}.phead{display:none}}
+.need{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--soft)}
+.need:last-child{border:0}
+.need .big{font-size:22px;font-weight:700;color:var(--gold)}
+.need .sub{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.tot{display:flex;justify-content:space-between;padding:4px 0}
+.tot.final{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;font-size:20px;font-weight:700}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.actions .btn{flex:1 1 140px}
+/* Lager */
+.stock{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:2px 10px;align-items:center}
+.stock label{font-weight:600}
+.stock input{grid-row:span 2;text-align:center;font-size:18px;height:38px}
+.stockgrid .card+.card{margin-top:0}
+.stock small{font-size:13px;color:var(--mute)}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.med{background:var(--panel);border:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:6px}
+.med.zero{opacity:.55;border-color:var(--soft)}
+.med .top{display:flex;align-items:baseline;gap:8px}
+.med .top b{font-size:18px;flex:1}
+.med .can{display:flex;align-items:baseline;gap:8px;border-top:1px solid var(--soft);padding-top:8px;margin-top:auto}
+.med .can span{flex:1;font-size:13px;color:var(--mute)}
+.med .can strong{font-size:24px}
+.drawer{display:flex;align-items:center;gap:8px;background:var(--row);margin:4px -14px 0;padding:8px 14px;border-top:1px solid var(--line)}
+.drawer label{flex:1;font-size:14px;font-weight:600;color:var(--gold)}
+.drawer input{width:70px;height:38px;text-align:center}
+.med.stocked{border-color:var(--gold)}
+.med[hidden],.pill[hidden]{display:none}
+.dsum{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;margin:0 0 12px}
+.dsum b{color:var(--gold)}
+.pill{display:inline-block;margin-left:6px;padding:1px 6px;border:1px solid var(--line);font-size:12px;color:var(--gold);font-weight:600;vertical-align:1px}
+.alert{border:1px solid var(--line);background:var(--row);padding:12px;font-size:14px;margin-top:12px}
+.alert b{color:var(--gold)}
+/* Kalkulation */
+.prices{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.origin{grid-column:1/-1;font-size:13px;font-weight:600;color:var(--ink);border-bottom:1px solid var(--soft);padding:6px 0 4px;margin-top:4px}
+.origin:first-child{margin-top:0}
+.ghead td{background:var(--row);color:var(--gold);font-size:13px;font-weight:600}
+.cat{font-size:13px;color:var(--gold);padding:14px 8px 6px;font-weight:600}
+.stockgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.prices label{display:block;font-size:13px;color:var(--gold);margin-bottom:6px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:12px;font-weight:600;color:var(--gold);text-align:left;padding:10px 8px;background:var(--row);white-space:nowrap}
+td{padding:6px 8px;border-top:1px solid var(--soft)}
+td input.f{height:34px;width:88px;text-align:right}
+th.num{text-align:right}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--gold);color:#1a1408;padding:10px 16px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true">BD</div>
+  <div class="brand"><small>Apotheken-Rechner</small><h1>Bathory Drug Store</h1></div>
+  <div class="who"><label for="myName">Dein Name</label><input class="f" id="myName" maxlength="30" placeholder="z. B. Stefan" autocomplete="nickname"></div>
+  <nav aria-label="Bereiche">
+    <a href="#planung" data-v="planung">Planung &amp; Einkauf</a>
+    <a href="#lager" data-v="lager">Lager &amp; Behandlung</a>
+    <a href="#schublade" data-v="schublade">Schublade</a>
+    <a href="#kalkulation" data-v="kalkulation">Preise &amp; Kalkulation</a>
+  </nav>
+</header>
+<div class="status" id="status">Verbinde …</div>
+<div class="banner" id="banner" hidden></div>
+
+<main>
+<section class="view" id="v-planung">
+  <div class="cols">
+    <div>
+      <h2>Was wollen wir herstellen? <span>je Stück: Kosten · VK · Gewinn · dann Chargen</span></h2>
+      <div class="prow phead"><div>Rezept</div><div class="num c">Kosten/Stk</div><div class="num v">VK/Stk</div><div class="num m">Gewinn</div><div class="num">Chargen</div></div>
+      <div id="planList"></div>
+    </div>
+    <aside>
+      <h2>Einkaufsliste <span>abzgl. Lager · nach Herkunft</span></h2>
+      <div class="card" id="needs"></div>
+      <div class="card" id="totals"></div>
+      <div class="actions">
+        <button class="btn solid" id="copyList">Einkaufsliste kopieren</button>
+        <button class="btn" id="resetPlan">Mengen auf 0</button>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section class="view" id="v-lager">
+  <div class="cols left">
+    <aside>
+      <h2>Unser Lager</h2>
+      <div id="stockInputs"></div>
+      <div class="alert" id="bottleneck"></div>
+    </aside>
+    <div>
+      <h2>Patient hat … <span>mehrere wählbar</span></h2>
+      <div class="chips" id="ailments"></div>
+      <h2 style="margin-top:18px" id="medTitle">Alle Rezepte</h2>
+      <div class="dsum" id="dsum"></div>
+      <div class="grid3" id="meds"></div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-schublade">
+  <div class="cols">
+    <div>
+      <h2>Was liegt fertig in der Schublade? <span>Stück · direkt eintippen oder + / –</span></h2>
+      <div id="drawerList"></div>
+    </div>
+    <aside>
+      <h2>Übersicht</h2>
+      <div class="card" id="drawerSum"></div>
+      <div class="actions"><button class="btn solid" id="copyDrawer">Bestand kopieren</button></div>
+      <p class="hint">Jede Änderung wird sofort für das ganze Team gespeichert.</p>
+    </aside>
+  </div>
+</section>
+
+<section class="view" id="v-kalkulation">
+  <h2>Einkaufspreise heute · nach Herkunft <span id="priceMeta"></span></h2>
+  <div class="card">
+    <div class="prices" id="priceInputs"></div>
+    <p class="hint">Komma oder Punkt geht beides. Gespeichert wird automatisch für das ganze Team.</p>
+  </div>
+  <h2 style="margin-top:20px">Kalkulation je Stück <span>Leeres VK-Feld = Kosten + Aufschlag</span></h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Rezept</th><th>Zutaten je Charge</th><th class="num">Kosten/Stk</th><th class="num">Spiel-Empf./Stk (30.11.)</th><th class="num">Unser VK</th><th class="num">Gewinn</th><th class="num">Marge</th></tr></thead>
+      <tbody id="calcBody"></tbody>
+    </table>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const ING = [
+  {k:'H', n:'Apotheken-Halbfabrikat', s:'Halbfabrikat', o:'Germany'},
+  {k:'P', n:'Papier', s:'Papier', o:'United States'},
+  {k:'F', n:'Leere Flasche', s:'Flasche', o:'United States'},
+  {k:'KALK', n:'Kalkstein', s:'Kalkstein', o:'United States'},
+  {k:'WASS', n:'Wasser', s:'Wasser', o:'United States'},
+  {k:'SALZ', n:'Salz', s:'Salz', o:'United States'},
+  {k:'S', n:'Versiegelter Serumvorrat', s:'Serum', o:'Frankreich'},
+  {k:'WACHS', n:'Pflanzenwachs', s:'Pflanzenwachs', o:'Brasilien'},
+  {k:'ZUCK', n:'Zucker', s:'Zucker', o:'Brasilien'},
+  {k:'ZIMT', n:'Zimt', s:'Zimt', o:'Brasilien'},
+  {k:'OEL', n:'Pflanzenöl', s:'Pflanzenöl', o:'Lokaler Markt'}
+];
+const ING_BY = Object.fromEntries(ING.map(i => [i.k, i]));
+const ORIGINS = [...new Set(ING.map(i => i.o))];
+const med = (n, u, a, b, t, g) => ({n, u, cat:'Medikamente', ing:[[a,1],[b,1]], out:1, t, g});
+const RECIPES = [
+  med('Aktivkohle',['Vergiftung','Alkoholvergiftung','Ruhr'],'H','P',20,1.43),
+  med('Aspirin',['Prellungen','Hitzschlag','Grippe','Typhus'],'H','P',20,1.43),
+  med('Brechmittel',['Vergiftung','Ruhr'],'H','F',20,1.58),
+  med('Chinin',['Malaria','Gelbfieber','Hitzschlag'],'H','P',20,1.57),
+  med('Cholera-Impfstoff',['Cholera'],'S','F',30,3.25),
+  med('Codein',['Stumpfe Verletzungen','Tuberkulose','Opiatentzug'],'H','P',20,1.57),
+  med('Digitalin',['Lungenentzündung'],'H','F',20,1.58),
+  med('Gegengiftserum',['Schlangenbiss','Vergiftung'],'S','F',30,3.25),
+  med('Heilsalbe',['Schnittwunden','Verbrennungen','Sepsis'],'H','P',20,1.43),
+  med('Jenner-Impfstoff',['Pocken'],'S','F',30,3.25),
+  med('Kalomel',['Syphilis'],'H','P',20,1.57),
+  med('Kamillenbalsam',['Verbrennungen','Pocken','Syphilis'],'H','P',20,1.43),
+  med('Kampferbalsam',['Lungenentzündung'],'H','P',20,1.43),
+  med('Kreosotlösung',['Tuberkulose'],'H','F',20,1.58),
+  med('Laudanum',['Schusswunden','Knochenbrüche','Alkoholentzug'],'H','F',20,1.58),
+  med('Morphin',['Schusswunden','Knochenbrüche','Verbrennungen'],'H','P',20,1.57),
+  {n:'Kaugummi', u:[], cat:'Nahrungsmittel', ing:[['WACHS',2],['ZUCK',1],['ZIMT',1]], out:3, t:12, g:0.12},
+  {n:'Seife aus Pflanzenöl', id:'Kernseife', u:[], cat:'Haushalt', ing:[['OEL',3],['KALK',1],['SALZ',1],['WASS',2]], out:4, t:18, g:0.12}
+].map(r => ({...r, id: r.id || r.n.replace(/[^A-Za-z]/g,'')}));
+const CATS = [...new Set(RECIPES.map(r => r.cat))];
+const EXTRAS = [
+  {n:'Bandagen', id:'Bandagen'},
+  {n:'Äther', id:'Aether'}
+].map(e => ({...e, extra:true, u:[], cat:'Nur Bestand · nicht herstellbar'}));
+const ALL = RECIPES.concat(EXTRAS);
+const AILMENTS = ['Schusswunden','Knochenbrüche','Verbrennungen','Schnittwunden','Prellungen','Stumpfe Verletzungen','Sepsis','Vergiftung','Alkoholvergiftung','Schlangenbiss','Ruhr','Grippe','Lungenentzündung','Tuberkulose','Malaria','Gelbfieber','Hitzschlag','Typhus','Cholera','Pocken','Syphilis','Alkoholentzug','Opiatentzug'];
+
+const S = {
+  preise: {markup:25}, lager: {}, plan: {qty:{}}, vk: {custom:{}}, schublade: {qty:{}},
+  meta: {}, picked: new Set()
+};
+const DOCS = ['preise','lager','plan','vk','schublade'];
+let db = null, me = null, userApi = null, names = {};
+
+const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(x) ? x : 0; };
+const int = v => Math.max(0, Math.floor(num(v)));
+const money = v => v.toFixed(2).replace('.', ',') + ' $';
+const plain = v => v.toFixed(2).replace('.', ',');
+const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800); };
+const ingText = r => r.ing.map(([k, a]) => a + '× ' + ING_BY[k].s).join(' + ') + ' → ' + r.out + ' Stk';
+
+const batchCost = r => r.ing.reduce((s, [k, a]) => s + num(S.preise[k]) * a, 0);
+const cost = r => batchCost(r) / r.out;
+const autoVk = r => Math.ceil(cost(r) * (1 + num(S.preise.markup) / 100) * 100) / 100;
+const vkOf = r => { const c = S.vk.custom[r.id]; return c !== undefined && c !== '' && num(c) > 0 ? num(c) : (r.extra ? 0 : autoVk(r)); };
+const batches = r => int(S.plan.qty[r.id]);
+const drawer = r => int(S.schublade.qty[r.id]);
+const canBatches = r => Math.min(...r.ing.map(([k, a]) => Math.floor(int(S.lager[k]) / a)));
+const limiter = r => r.ing.slice().sort((x, y) => int(S.lager[x[0]]) / x[1] - int(S.lager[y[0]]) / y[1])[0][0];
+
+/* ---------- Gerüst ---------- */
+$('planList').innerHTML = CATS.map(c => `<div class="cat">${esc(c)}</div>` + RECIPES.filter(r => r.cat === c).map(r => `
+  <div class="prow" id="row-${r.id}">
+    <div><div class="n">${esc(r.n)}<span class="pill" id="pd-${r.id}" title="In der Schublade" hidden></span></div><div class="u">${esc(r.u.length ? r.u.join(', ') : ingText(r))}</div></div>
+    <div class="num c mute" id="pc-${r.id}"></div>
+    <div class="num v" id="pv-${r.id}"></div>
+    <div class="num m" id="pm-${r.id}"></div>
+    <div class="step">
+      <button type="button" data-step="-1" data-id="${r.id}" aria-label="${esc(r.n)} weniger">–</button>
+      <input class="f" inputmode="numeric" id="q-${r.id}" data-q="${r.id}" aria-label="Chargen ${esc(r.n)}" placeholder="0">
+      <button type="button" data-step="1" data-id="${r.id}" aria-label="${esc(r.n)} mehr">+</button>
+    </div>
+  </div>`).join('')).join('');
+
+$('stockInputs').innerHTML = '<div class="stockgrid">' + ORIGINS.map(o => `<div class="origin">${esc(o)}</div>` + ING.filter(i => i.o === o).map(i => `
+  <div class="card stock">
+    <label for="st-${i.k}">${esc(i.n)}</label>
+    <input class="f" inputmode="numeric" id="st-${i.k}" data-st="${i.k}" placeholder="0">
+    <small id="stv-${i.k}"></small>
+  </div>`).join('')).join('') + '</div>';
+
+$('priceInputs').innerHTML = ORIGINS.map(o => `<div class="origin">${esc(o)}</div>` + ING.filter(i => i.o === o).map(i => `
+  <div><label for="pr-${i.k}">${esc(i.n)} · $ je Stück</label><input class="f" inputmode="decimal" id="pr-${i.k}" data-pr="${i.k}" placeholder="0,00"></div>`).join('')).join('') +
+  `<div class="origin">Kalkulation</div><div><label for="pr-markup">Aufschlag auf Kosten · %</label><input class="f" inputmode="decimal" id="pr-markup" data-pr="markup" placeholder="25"></div>`;
+
+$('calcBody').innerHTML = CATS.map(c => `<tr class="ghead"><td colspan="7">${esc(c)}</td></tr>` + RECIPES.filter(r => r.cat === c).map(r => `
+  <tr>
+    <td><b>${esc(r.n)}</b></td>
+    <td class="mute">${esc(ingText(r))}</td>
+    <td class="num mute" id="cc-${r.id}"></td>
+    <td class="num mute">${money(r.g)}</td>
+    <td class="num"><input class="f" inputmode="decimal" id="vk-${r.id}" data-vk="${r.id}" aria-label="Unser VK ${esc(r.n)}"></td>
+    <td class="num" id="cm-${r.id}"></td>
+    <td class="num" id="cp-${r.id}"></td>
+  </tr>`).join('')).join('');
+
+$('meds').innerHTML = RECIPES.map(r => `
+  <div class="med" id="med-${r.id}">
+    <div class="top"><b>${esc(r.n)}</b><span class="num" style="color:var(--gold)" id="mv-${r.id}"></span></div>
+    <div class="mute" style="font-size:13px">${esc(r.u.length ? r.u.join(', ') : r.cat)}</div>
+    <div style="font-size:13px">${esc(ingText(r))}</div>
+    <div class="can"><span id="mt-${r.id}"></span><strong id="mc-${r.id}"></strong></div>
+    <div class="drawer"><label for="dr-${r.id}">In der Schublade</label><input class="f" inputmode="numeric" id="dr-${r.id}" data-dr="${r.id}" placeholder="0"></div>
+  </div>`).join('') + '<p class="mute" id="noMatch" hidden>Kein Mittel passt.</p>';
+$('drawerList').innerHTML = CATS.map(c => `<div class="cat">${esc(c)}</div>` + RECIPES.filter(r => r.cat === c).map(r => `
+  <div class="prow drow" id="drow-${r.id}">
+    <div><div class="n">${esc(r.n)}</div><div class="u">${esc(r.u.length ? r.u.join(', ') : r.cat)}</div></div>
+    <div class="num v mute" id="dv-${r.id}"></div>
+    <div class="step">
+      <button type="button" data-dstep="-1" data-id="${r.id}" aria-label="${esc(r.n)} eins weniger">–</button>
+      <input class="f" inputmode="numeric" id="ds-${r.id}" data-dr="${r.id}" aria-label="Schublade ${esc(r.n)}" placeholder="0">
+      <button type="button" data-dstep="1" data-id="${r.id}" aria-label="${esc(r.n)} eins mehr">+</button>
+    </div>
+  </div>`).join('')).join('') + `<div class="cat">${esc(EXTRAS[0].cat)}</div>` + EXTRAS.map(r => `
+  <div class="prow drow xrow" id="drow-${r.id}">
+    <div><div class="n">${esc(r.n)}</div><div class="u"><label for="vk-${r.id}">Verkaufspreis je Stück</label> <input class="f xvk" inputmode="decimal" id="vk-${r.id}" data-vk="${r.id}" placeholder="0,00 $"></div></div>
+    <div class="num v mute" id="dv-${r.id}"></div>
+    <div class="step">
+      <button type="button" data-dstep="-1" data-id="${r.id}" aria-label="${esc(r.n)} eins weniger">–</button>
+      <input class="f" inputmode="numeric" id="ds-${r.id}" data-dr="${r.id}" aria-label="Schublade ${esc(r.n)}" placeholder="0">
+      <button type="button" data-dstep="1" data-id="${r.id}" aria-label="${esc(r.n)} eins mehr">+</button>
+    </div>
+  </div>`).join('');
+$('ailments').innerHTML = AILMENTS.map(a => `<button type="button" class="chip" aria-pressed="false" data-ail="${esc(a)}">${esc(a)}</button>`).join('');
+
+function setField(el, v) { if (el && document.activeElement !== el) el.value = v; }
+function syncInputs() {
+  ING.forEach(i => {
+    setField($('pr-' + i.k), num(S.preise[i.k]) ? plain(num(S.preise[i.k])) : '');
+    setField($('st-' + i.k), int(S.lager[i.k]) ? String(int(S.lager[i.k])) : '');
+  });
+  setField($('pr-markup'), String(num(S.preise.markup)));
+  syncExtras();
+  RECIPES.forEach(r => {
+    setField($('q-' + r.id), batches(r) ? String(batches(r)) : '');
+    setField($('dr-' + r.id), drawer(r) ? String(drawer(r)) : '');
+    setField($('ds-' + r.id), drawer(r) ? String(drawer(r)) : '');
+    const c = S.vk.custom[r.id];
+    setField($('vk-' + r.id), c !== undefined && c !== '' ? String(c).replace('.', ',') : '');
+  });
+}
+
+function syncExtras() {
+  EXTRAS.forEach(r => {
+    setField($('ds-' + r.id), drawer(r) ? String(drawer(r)) : '');
+    const c = S.vk.custom[r.id];
+    setField($('vk-' + r.id), c !== undefined && c !== '' ? String(c).replace('.', ',') : '');
+  });
+}
+function needs() {
+  const n = {}; ING.forEach(i => n[i.k] = 0);
+  RECIPES.forEach(r => r.ing.forEach(([k, a]) => n[k] += batches(r) * a));
+  return n;
+}
+
+function update() {
+  const need = needs();
+  let rev = 0, mat = 0, mins = 0, pieces = 0;
+  RECIPES.forEach(r => {
+    const c = cost(r), v = vkOf(r), b = batches(r), g = v - c;
+    rev += b * r.out * v; mat += b * batchCost(r); mins += b * r.t; pieces += b * r.out;
+    $('pc-' + r.id).textContent = money(c);
+    $('pv-' + r.id).textContent = money(v);
+    const pm = $('pm-' + r.id); pm.textContent = (g >= 0 ? '+' : '') + plain(g); pm.style.color = g > 0 ? 'var(--ok)' : 'var(--bad)';
+    $('row-' + r.id).classList.toggle('has', b > 0);
+    $('cc-' + r.id).textContent = money(c);
+    $('vk-' + r.id).placeholder = plain(autoVk(r));
+    const cm = $('cm-' + r.id); cm.textContent = (g >= 0 ? '+' : '') + money(g); cm.style.color = g > 0 ? 'var(--ok)' : 'var(--bad)';
+    $('cp-' + r.id).textContent = c > 0 ? Math.round(g / c * 100) + ' %' : '–';
+  });
+
+  let buy = 0;
+  const groups = ORIGINS.map(o => {
+    const rows = ING.filter(i => i.o === o && need[i.k] > 0).map(i => {
+      const have = int(S.lager[i.k]), miss = Math.max(0, need[i.k] - have), p = num(S.preise[i.k]);
+      buy += miss * p;
+      return `<div class="need"><div>${esc(i.n)}</div><div class="big num">${miss}×</div>
+        <div class="sub">gebraucht ${need[i.k]} · im Lager ${have} · kaufen ${money(miss * p)}</div></div>`;
+    }).join('');
+    return rows ? `<div class="origin">${esc(o)}</div>` + rows : '';
+  }).join('');
+  $('needs').innerHTML = groups || '<p class="mute" style="margin:0">Noch nichts geplant. Links Chargen eintragen.</p>';
+  $('totals').innerHTML = `
+    <div class="tot"><span class="mute">Zu kaufen</span><b class="num">${money(buy)}</b></div>
+    <div class="tot"><span class="mute">Materialwert gesamt</span><span class="num">${money(mat)}</span></div>
+    <div class="tot"><span class="mute">Erlös bei unserem VK</span><span class="num">${money(rev)}</span></div>
+    <div class="tot final"><span style="color:var(--gold)">Gewinn</span><span class="num" style="color:${rev - mat >= 0 ? 'var(--ok)' : 'var(--bad)'}">${money(rev - mat)}</span></div>
+    <div class="tot" style="margin-top:8px"><span class="mute">${pieces} Stück · Herstellzeit</span><span class="num">${Math.floor(mins / 60)} h ${mins % 60} min</span></div>`;
+
+  ING.forEach(i => { $('stv-' + i.k).textContent = 'Wert ' + money(int(S.lager[i.k]) * num(S.preise[i.k])); });
+
+  const picked = [...S.picked];
+  const list = picked.length ? RECIPES.filter(r => r.u.some(u => S.picked.has(u))) : RECIPES;
+  $('medTitle').textContent = picked.length ? 'Passende Mittel · ' + picked.join(', ') : 'Alle Rezepte';
+  const show = new Set(list.map(r => r.id));
+  let dPieces = 0, dValue = 0, dKinds = 0;
+  RECIPES.forEach(r => {
+    const cb = canBatches(r), st = cb * r.out, lim = ING_BY[limiter(r)].s, d = drawer(r);
+    dPieces += d; dValue += d * vkOf(r); if (d) dKinds++;
+    const card = $('med-' + r.id);
+    card.hidden = !show.has(r.id);
+    card.classList.toggle('zero', !cb && !d);
+    card.classList.toggle('stocked', d > 0);
+    $('mv-' + r.id).textContent = money(vkOf(r));
+    $('mt-' + r.id).textContent = cb ? 'Herstellbar: ' + cb + ' Charge' + (cb > 1 ? 'n' : '') + ' · begrenzt durch ' + lim : 'Herstellbar: nichts · fehlt ' + lim;
+    const mc = $('mc-' + r.id); mc.textContent = st; mc.style.color = st > 5 ? 'var(--ok)' : st ? 'var(--warn)' : 'var(--bad)';
+    $('drow-' + r.id).classList.toggle('has', d > 0);
+    $('dv-' + r.id).textContent = d ? money(d * vkOf(r)) : '–';
+    const pd = $('pd-' + r.id); pd.hidden = !d; pd.textContent = d + ' in Schublade';
+  });
+  EXTRAS.forEach(r => {
+    const d = drawer(r), v = vkOf(r);
+    dPieces += d; dValue += d * v; if (d) dKinds++;
+    $('drow-' + r.id).classList.toggle('has', d > 0);
+    $('dv-' + r.id).textContent = d ? (v ? money(d * v) : 'kein Preis') : '–';
+  });
+  $('noMatch').hidden = list.length > 0;
+  $('drawerSum').innerHTML = `
+    <div class="tot"><span class="mute">Stück gesamt</span><b class="num">${dPieces}</b></div>
+    <div class="tot"><span class="mute">Sorten vorrätig</span><span class="num">${dKinds} von ${ALL.length}</span></div>
+    <div class="tot final"><span style="color:var(--gold)">Verkaufswert</span><span class="num">${money(dValue)}</span></div>
+    <div class="tot" style="margin-top:8px"><span class="mute">Leer</span><span style="text-align:right;font-size:13px">${esc(ALL.filter(r => !drawer(r)).map(r => r.n).join(', ') || '–')}</span></div>`;
+  $('dsum').innerHTML = `<span>Schublade: <b>${dPieces} Stück</b> in ${dKinds} Sorten</span><span>Verkaufswert: <b>${money(dValue)}</b></span>`;
+
+  const short = ING.filter(i => need[i.k] > int(S.lager[i.k]));
+  $('bottleneck').innerHTML = short.length
+    ? `<b>Für die Planung fehlen:</b> ${short.map(i => (need[i.k] - int(S.lager[i.k])) + '× ' + esc(i.s)).join(', ')}.`
+    : (Object.values(need).some(x => x) ? 'Alles Geplante ist im Lager vorhanden.' : 'Noch nichts geplant.');
+
+  const used = new Set(RECIPES.flatMap(r => r.ing.map(x => x[0])));
+  const missingPrices = ING.filter(i => used.has(i.k) && !num(S.preise[i.k]));
+  const b = $('banner');
+  b.hidden = !missingPrices.length;
+  b.textContent = missingPrices.length ? 'Noch kein Preis eingetragen für: ' + missingPrices.map(i => i.n).join(', ') + '. Bitte unter „Preise & Kalkulation“ nachtragen.' : '';
+  renderStatus();
+}
+
+function ago(t) {
+  if (!t) return '';
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'gerade eben'; if (m < 60) return 'vor ' + m + ' Min';
+  const h = Math.round(m / 60); if (h < 24) return 'vor ' + h + ' Std';
+  return new Date(t).toLocaleDateString('de-DE');
+}
+function who(id) { return id || 'jemand'; }
+function renderStatus() {
+  const el = $('status');
+  if (!db) { el.textContent = S.offline ? 'Nicht verbunden – Eingaben werden nicht gespeichert.' : 'Verbinde …'; return; }
+  el.innerHTML = [['preise', 'Preise'], ['lager', 'Lager'], ['schublade', 'Schublade'], ['plan', 'Planung']].map(([k, l]) => {
+    const m = S.meta[k];
+    return m && m.at ? `<span>${l}: <b>${esc(ago(m.at))}</b> von <b>${esc(who(m.by))}</b></span>` : `<span>${l}: noch nicht gespeichert</span>`;
+  }).join('');
+  const pm = S.meta.preise; $('priceMeta').textContent = pm && pm.at ? 'zuletzt ' + ago(pm.at) + ' von ' + who(pm.by) : '';
+}
+
+const timers = {}, busy = {}, seq = {};
+function save(key) {
+  update();
+  if (!db) return;
+  clearTimeout(timers[key]);
+  busy[key] = true;
+  const my = seq[key] = (seq[key] || 0) + 1;
+  timers[key] = setTimeout(async () => {
+    const data = JSON.parse(JSON.stringify(S[key]));
+    data.by = me || 'ohne Namen'; data.at = Date.now();
+    S.meta[key] = {by: data.by, at: data.at};
+    try { await db.doc('apotheke/' + key).set(data); renderStatus(); }
+    catch (e) { toast('Speichern nicht möglich – fehlende Berechtigung?'); }
+    finally { if (seq[key] === my) busy[key] = false; }
+  }, 600);
+}
+
+document.addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (d.pr) { S.preise[d.pr] = num(t.value); save('preise'); }
+  else if (d.st) { S.lager[d.st] = int(t.value); save('lager'); }
+  else if (d.q) { S.plan.qty[d.q] = int(t.value); save('plan'); }
+  else if (d.dr) { S.schublade.qty[d.dr] = int(t.value); const o = t.id.startsWith('ds-') ? $('dr-' + d.dr) : $('ds-' + d.dr); if (o) o.value = t.value; save('schublade'); }
+  else if (d.vk) { const v = t.value.trim(); if (v === '') delete S.vk.custom[d.vk]; else S.vk.custom[d.vk] = v.replace(',', '.'); save('vk'); }
+});
+document.addEventListener('focusout', () => setTimeout(syncInputs, 0));
+document.addEventListener('click', e => {
+  const s = e.target.closest('[data-step]');
+  if (s) { const id = s.dataset.id; S.plan.qty[id] = Math.max(0, int(S.plan.qty[id]) + num(s.dataset.step)); $('q-' + id).value = S.plan.qty[id] || ''; save('plan'); return; }
+  const ds = e.target.closest('[data-dstep]');
+  if (ds) { const id = ds.dataset.id; S.schublade.qty[id] = Math.max(0, int(S.schublade.qty[id]) + num(ds.dataset.dstep)); syncAll(id); save('schublade'); return; }
+  const a = e.target.closest('[data-ail]');
+  if (a) { const n = a.dataset.ail; S.picked.has(n) ? S.picked.delete(n) : S.picked.add(n); a.setAttribute('aria-pressed', S.picked.has(n)); update(); }
+});
+function syncAll(id) { const v = S.schublade.qty[id] || ''; $('ds-' + id).value = v; const o = $('dr-' + id); if (o) o.value = v; }
+$('copyDrawer').addEventListener('click', async () => {
+  const rows = ALL.filter(r => drawer(r)).map(r => `${drawer(r)}× ${r.n}`);
+  try { await navigator.clipboard.writeText(['Bathory Drug Store – Schublade', ...(rows.length ? rows : ['leer'])].join('\n')); toast('Bestand kopiert'); }
+  catch (e) { toast('Kopieren nicht erlaubt'); }
+});
+$('resetPlan').addEventListener('click', () => { S.plan.qty = {}; syncInputs(); save('plan'); toast('Alle Chargen auf 0 gesetzt'); });
+$('copyList').addEventListener('click', async () => {
+  const need = needs(), lines = ['Bathory Drug Store – Einkaufsliste'];
+  ORIGINS.forEach(o => {
+    const rows = ING.filter(i => i.o === o).map(i => {
+      const miss = Math.max(0, need[i.k] - int(S.lager[i.k]));
+      return miss ? `  ${miss}× ${i.n} (${money(miss * num(S.preise[i.k]))})` : null;
+    }).filter(Boolean);
+    if (rows.length) lines.push(o + ':', ...rows);
+  });
+  const plan = RECIPES.filter(r => batches(r)).map(r => `${batches(r)}× ${r.n}` + (r.out > 1 ? ` (= ${batches(r) * r.out} Stk)` : ''));
+  if (plan.length) lines.push('', 'Herstellen: ' + plan.join(', '));
+  const dr = ALL.filter(r => drawer(r)).map(r => `${drawer(r)}× ${r.n}`);
+  if (dr.length) lines.push('', 'In der Schublade: ' + dr.join(', '));
+  try { await navigator.clipboard.writeText(lines.join('\n')); toast('Einkaufsliste kopiert'); }
+  catch (e) { toast('Kopieren nicht erlaubt'); }
+});
+
+function route() {
+  const h = location.hash.slice(1), v = ['planung', 'lager', 'schublade', 'kalkulation'].includes(h) ? h : 'planung';
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  document.querySelectorAll('nav a').forEach(a => { if (a.dataset.v === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+}
+window.addEventListener('hashchange', route);
+route(); syncInputs(); update();
+setInterval(renderStatus, 60000);
+
+const nameEl = $('myName');
+try { me = localStorage.getItem('bds-name') || ''; } catch (e) { me = ''; }
+nameEl.value = me;
+nameEl.addEventListener('input', () => { me = nameEl.value.trim(); try { localStorage.setItem('bds-name', me); } catch (e) {} });
+const SEED = {
+  preise: {H:1.39, P:0.03, F:0.03, S:2.83, WACHS:0.13, ZUCK:0.05, ZIMT:0.04, OEL:0.12, KALK:0.03, WASS:0.02, SALZ:0.02, markup:10},
+  schublade: {qty: {Aether:10, Aspirin:10, Bandagen:15, Brechmittel:10, Codein:10, Digitalin:10, Gegengiftserum:10, Heilsalbe:10, JennerImpfstoff:5, Kalomel:10, Kampferbalsam:10, Kreosotlsung:10, Morphin:10}},
+  plan: {qty: {Kernseife:10}}
+};
+const seeded = {};
+function resolveNames() {}
+(function connect() {
+  const cfg = window.FIREBASE_CONFIG || {};
+  if (!window.firebase || !cfg.projectId || cfg.projectId === 'HIER_EINTRAGEN') {
+    S.offline = true; renderStatus();
+    const b = $('banner'); b.hidden = false;
+    b.textContent = 'Firebase ist noch nicht eingerichtet – Eingaben werden nicht gespeichert. Siehe Anleitung, Schritt 3.';
+    return;
+  }
+  try {
+    firebase.initializeApp(cfg);
+    db = firebase.firestore();
+  } catch (e) { S.offline = true; renderStatus(); return; }
+  DOCS.forEach(key => {
+    db.doc('apotheke/' + key).onSnapshot(snap => {
+      if (busy[key]) return;
+      const raw = snap && snap.exists ? snap.data() : null;
+      if (!raw && SEED[key] && !seeded[key] && !(snap.metadata && snap.metadata.fromCache)) {
+        seeded[key] = true;
+        S[key] = JSON.parse(JSON.stringify(SEED[key]));
+        syncInputs(); save(key); return;
+      }
+      const d = raw ? JSON.parse(JSON.stringify(raw)) : null;
+      if (d && typeof d === 'object') {
+        const {by, at, ...rest} = d;
+        if (key === 'plan') S.plan = {qty: rest.qty || {}};
+        else if (key === 'schublade') S.schublade = {qty: rest.qty || {}};
+        else if (key === 'vk') S.vk = {custom: rest.custom || {}};
+        else S[key] = Object.assign(S[key], rest);
+        S.meta[key] = {by, at};
+      }
+      syncInputs(); update();
+    }, () => { toast('Daten konnten nicht geladen werden – Regeln prüfen'); });
+  });
+  renderStatus();
+})();
+}
+</script>
+</body>
+</html>
