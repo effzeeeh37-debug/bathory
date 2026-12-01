@@ -125,6 +125,9 @@ th.num{text-align:right}
 .hint{font-size:13px;color:var(--mute);margin:8px 0 0}
 .sugg{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px;border-color:var(--line)}
 .sugg>div{flex:1 1 320px}
+.modes{display:flex;gap:4px}.modes .chip{min-height:40px;padding:0 14px}
+.step.locked button{opacity:.35;pointer-events:none}.step.locked input{background:#d9d0bb}
+#applySugg[hidden],#resetPlan[hidden]{display:none}
 .zin{width:64px!important;height:34px!important;text-align:center;display:inline-block;margin:0 4px}
 .lbl{display:block;font-size:13px;color:var(--gold);margin:12px 0 6px}
 .lbl:first-child{margin-top:0}
@@ -172,14 +175,18 @@ nav .pill{margin-left:4px}
       <div class="card sugg">
         <div><b>Vorschlag:</b> Zielbestand <input class="f zin" inputmode="numeric" id="ziel" data-ziel="1" aria-label="Zielbestand je Sorte"> je Sorte + offene Bestellungen − Schublade
           <div class="mute" id="suggText" style="font-size:13px;margin-top:4px"></div></div>
-        <button class="btn solid" id="applySugg">Vorschlag übernehmen</button>
+        <div class="modes" role="group" aria-label="Planungsmodus">
+          <button type="button" class="chip" id="modeAuto" aria-pressed="true">Automatisch</button>
+          <button type="button" class="chip" id="modeMan" aria-pressed="false">Manuell</button>
+        </div>
+        <button class="btn" id="applySugg" hidden>Vorschlag übernehmen</button>
       </div>
       <h2>Was wollen wir herstellen? <span>je Stück: Kosten · VK · Gewinn · dann Chargen</span></h2>
       <div class="prow phead"><div>Rezept</div><div class="num c">Kosten/Stk</div><div class="num v">VK/Stk</div><div class="num m">Gewinn</div><div class="num">Chargen</div></div>
       <div id="planList"></div>
     </div>
     <aside>
-      <h2>Einkaufsliste <span>abzgl. Lager · nach Herkunft</span></h2>
+      <h2>Einkaufsliste <span id="needsHint"></span></h2>
       <div class="card" id="needs"></div>
       <div class="card" id="totals"></div>
       <div class="actions">
@@ -331,7 +338,8 @@ const batchCost = r => r.ing.reduce((s, [k, a]) => s + num(S.preise[k]) * a, 0);
 const cost = r => batchCost(r) / r.out;
 const autoVk = r => Math.ceil(cost(r) * (1 + num(S.preise.markup) / 100) * 100) / 100;
 const vkOf = r => { const c = S.vk.custom[r.id]; return c !== undefined && c !== '' && num(c) > 0 ? num(c) : (r.extra ? 0 : autoVk(r)); };
-const batches = r => int(S.plan.qty[r.id]);
+const autoMode = () => S.preise.auto !== false;
+const batches = r => autoMode() ? Math.ceil(shortfall(r, ordered()) / r.out) : int(S.plan.qty[r.id]);
 const drawer = r => int(S.schublade.qty[r.id]);
 const ziel = () => S.preise.ziel === undefined || S.preise.ziel === '' ? 20 : int(S.preise.ziel);
 const openOrders = () => (S.bestellungen.list || []).filter(o => !o.done);
@@ -416,7 +424,7 @@ function syncInputs() {
   setField($('ziel'), String(ziel()));
   syncExtras();
   RECIPES.forEach(r => {
-    setField($('q-' + r.id), batches(r) ? String(batches(r)) : '');
+    if (!autoMode()) setField($('q-' + r.id), int(S.plan.qty[r.id]) ? String(int(S.plan.qty[r.id])) : '');
     setField($('dr-' + r.id), drawer(r) ? String(drawer(r)) : '');
     setField($('ds-' + r.id), drawer(r) ? String(drawer(r)) : '');
     const c = S.vk.custom[r.id];
@@ -437,7 +445,16 @@ function needs() {
   return n;
 }
 
+function applyMode() {
+  const a = autoMode();
+  $('modeAuto').setAttribute('aria-pressed', a); $('modeMan').setAttribute('aria-pressed', !a);
+  $('applySugg').hidden = a; $('resetPlan').hidden = a;
+  document.querySelectorAll('#planList .step').forEach(st => st.classList.toggle('locked', a));
+  RECIPES.forEach(r => { const q = $('q-' + r.id); q.readOnly = a; if (a) q.value = batches(r) || ''; });
+  $('needsHint').textContent = a ? 'automatisch: Ziel + Bestellungen − Schublade' : 'manuell geplant · abzgl. Lager';
+}
 function update() {
+  applyMode();
   const need = needs();
   let rev = 0, mat = 0, mins = 0, pieces = 0;
   RECIPES.forEach(r => {
@@ -560,13 +577,14 @@ document.addEventListener('input', e => {
   if (d.ziel) { S.preise.ziel = t.value.trim() === '' ? '' : int(t.value); save('preise'); }
   else if (d.pr) { S.preise[d.pr] = num(t.value); save('preise'); }
   else if (d.st) { S.lager[d.st] = int(t.value); save('lager'); }
-  else if (d.q) { S.plan.qty[d.q] = int(t.value); save('plan'); }
+  else if (d.q) { if (autoMode()) return; S.plan.qty[d.q] = int(t.value); save('plan'); }
   else if (d.dr) { S.schublade.qty[d.dr] = int(t.value); const o = t.id.startsWith('ds-') ? $('dr-' + d.dr) : $('ds-' + d.dr); if (o) o.value = t.value; save('schublade'); }
   else if (d.vk) { const v = t.value.trim(); if (v === '') delete S.vk.custom[d.vk]; else S.vk.custom[d.vk] = v.replace(',', '.'); save('vk'); }
 });
 document.addEventListener('focusout', () => setTimeout(syncInputs, 0));
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-step]');
+  if (s && autoMode()) return;
   if (s) { const id = s.dataset.id; S.plan.qty[id] = Math.max(0, int(S.plan.qty[id]) + num(s.dataset.step)); $('q-' + id).value = S.plan.qty[id] || ''; save('plan'); return; }
   const ds = e.target.closest('[data-dstep]');
   if (ds) { const id = ds.dataset.id; S.schublade.qty[id] = Math.max(0, int(S.schublade.qty[id]) + num(ds.dataset.dstep)); syncAll(id); save('schublade'); return; }
@@ -630,7 +648,7 @@ function renderOrders() {
     if (dn) { dn.className = 'pill ' + (f ? 'need' : 'okp'); dn.textContent = f ? (r.extra ? 'nachkaufen ' : 'fehlt ') + f + (ord[r.id] ? ' · ' + ord[r.id] + ' bestellt' : '') : 'Ziel erreicht'; }
     if (r.extra) return;
     const ch = Math.ceil(f / r.out), ps = $('ps-' + r.id);
-    ps.hidden = !ch; ps.textContent = 'Vorschlag ' + ch;
+    ps.hidden = !ch || autoMode(); ps.textContent = 'Vorschlag ' + ch;
     if (ch) { totalCharges += ch; kinds++; }
   });
   const ex = EXTRAS.filter(r => shortfall(r, ord)).map(r => shortfall(r, ord) + '× ' + r.n);
@@ -648,6 +666,10 @@ document.addEventListener('click', e => {
     S.bestellungen.list = S.bestellungen.list.filter(x => x.id !== od.dataset.odel);
     save('bestellungen'); toast('Bestellung gelöscht');
   }
+});
+$('modeAuto').addEventListener('click', () => { S.preise.auto = true; save('preise'); toast('Automatische Planung an'); });
+$('modeMan').addEventListener('click', () => {
+  if (autoMode()) { const q = {}; RECIPES.forEach(r => { const c = batches(r); if (c) q[r.id] = c; }); S.plan.qty = q; S.preise.auto = false; syncInputs(); save('plan'); save('preise'); toast('Manuell – aktuelle Mengen übernommen'); }
 });
 $('applySugg').addEventListener('click', () => {
   const ord = ordered(); const q = {};
