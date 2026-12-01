@@ -123,6 +123,27 @@ td{padding:6px 8px;border-top:1px solid var(--soft)}
 td input.f{height:34px;width:88px;text-align:right}
 th.num{text-align:right}
 .hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+.sugg{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px;border-color:var(--line)}
+.sugg>div{flex:1 1 320px}
+.zin{width:64px!important;height:34px!important;text-align:center;display:inline-block;margin:0 4px}
+.lbl{display:block;font-size:13px;color:var(--gold);margin:12px 0 6px}
+.lbl:first-child{margin-top:0}
+.oit{display:grid;grid-template-columns:minmax(0,1fr) 64px 36px;gap:6px;margin-bottom:6px}
+.oit select{height:40px;background:var(--paper);color:#17140f;border:0;font:inherit;font-size:15px;padding:0 6px}
+.oit input{text-align:center}
+.oit button{background:#1c232c;border:1px solid var(--line);height:40px}
+.order{background:var(--panel);border:1px solid var(--line);padding:14px;margin-bottom:12px}
+.order.done{opacity:.6;border-color:var(--soft);padding:10px 14px}
+.order .oh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:8px}
+.order .oh b{font-size:18px}
+.order ul{margin:0;padding:0;list-style:none}
+.order li{display:flex;gap:10px;padding:5px 0;border-top:1px solid var(--soft);font-size:15px}
+.order li span:first-child{flex:1}
+.ok{color:var(--ok)}.warnc{color:var(--warn)}
+.order .actions{margin-top:10px}
+.pill.need{color:var(--warn);border-color:var(--warn)}
+.pill.okp{color:var(--ok);border-color:var(--soft)}
+nav .pill{margin-left:4px}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--gold);color:#1a1408;padding:10px 16px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
@@ -136,6 +157,7 @@ th.num{text-align:right}
   <nav aria-label="Bereiche">
     <a href="#planung" data-v="planung">Planung &amp; Einkauf</a>
     <a href="#lager" data-v="lager">Lager &amp; Behandlung</a>
+    <a href="#bestellungen" data-v="bestellungen">Bestellungen <span class="pill" id="navOrders" hidden></span></a>
     <a href="#schublade" data-v="schublade">Schublade</a>
     <a href="#kalkulation" data-v="kalkulation">Preise &amp; Kalkulation</a>
   </nav>
@@ -147,6 +169,11 @@ th.num{text-align:right}
 <section class="view" id="v-planung">
   <div class="cols">
     <div>
+      <div class="card sugg">
+        <div><b>Vorschlag:</b> Zielbestand <input class="f zin" inputmode="numeric" id="ziel" data-ziel="1" aria-label="Zielbestand je Sorte"> je Sorte + offene Bestellungen − Schublade
+          <div class="mute" id="suggText" style="font-size:13px;margin-top:4px"></div></div>
+        <button class="btn solid" id="applySugg">Vorschlag übernehmen</button>
+      </div>
       <h2>Was wollen wir herstellen? <span>je Stück: Kosten · VK · Gewinn · dann Chargen</span></h2>
       <div class="prow phead"><div>Rezept</div><div class="num c">Kosten/Stk</div><div class="num v">VK/Stk</div><div class="num m">Gewinn</div><div class="num">Chargen</div></div>
       <div id="planList"></div>
@@ -176,6 +203,32 @@ th.num{text-align:right}
       <h2 style="margin-top:18px" id="medTitle">Alle Rezepte</h2>
       <div class="dsum" id="dsum"></div>
       <div class="grid3" id="meds"></div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-bestellungen">
+  <div class="cols left">
+    <aside>
+      <h2>Neue Bestellung</h2>
+      <form class="card" id="orderForm" autocomplete="off">
+        <label class="lbl" for="oKunde">Kunde / Auftraggeber</label>
+        <input class="f" id="oKunde" maxlength="60" placeholder="z. B. Doc Miller, Sheriff Valentine" required>
+        <label class="lbl" for="oDatum">Abholung / Lieferung bis</label>
+        <input class="f" id="oDatum" maxlength="40" placeholder="z. B. Mittwoch Abend">
+        <div class="lbl">Positionen</div>
+        <div id="oItems"></div>
+        <button type="button" class="btn" id="oAdd" style="width:100%;margin-top:6px">+ Position</button>
+        <label class="lbl" for="oNotiz">Notiz</label>
+        <input class="f" id="oNotiz" maxlength="120" placeholder="optional">
+        <button type="submit" class="btn solid" style="width:100%;margin-top:12px">Bestellung speichern</button>
+      </form>
+    </aside>
+    <div>
+      <h2>Offene Bestellungen <span id="openCount"></span></h2>
+      <div id="openOrders"></div>
+      <h2 style="margin-top:22px">Erledigt <span>die letzten 15</span></h2>
+      <div id="doneOrders"></div>
     </div>
   </div>
 </section>
@@ -259,10 +312,10 @@ const ALL = RECIPES.concat(EXTRAS);
 const AILMENTS = ['Schusswunden','Knochenbrüche','Verbrennungen','Schnittwunden','Prellungen','Stumpfe Verletzungen','Sepsis','Vergiftung','Alkoholvergiftung','Schlangenbiss','Ruhr','Grippe','Lungenentzündung','Tuberkulose','Malaria','Gelbfieber','Hitzschlag','Typhus','Cholera','Pocken','Syphilis','Alkoholentzug','Opiatentzug'];
 
 const S = {
-  preise: {markup:25}, lager: {}, plan: {qty:{}}, vk: {custom:{}}, schublade: {qty:{}},
+  preise: {markup:25}, lager: {}, plan: {qty:{}}, vk: {custom:{}}, schublade: {qty:{}}, bestellungen: {list:[]},
   meta: {}, picked: new Set()
 };
-const DOCS = ['preise','lager','plan','vk','schublade'];
+const DOCS = ['preise','lager','plan','vk','schublade','bestellungen'];
 let db = null, me = null, userApi = null, names = {};
 
 const $ = id => document.getElementById(id);
@@ -280,13 +333,18 @@ const autoVk = r => Math.ceil(cost(r) * (1 + num(S.preise.markup) / 100) * 100) 
 const vkOf = r => { const c = S.vk.custom[r.id]; return c !== undefined && c !== '' && num(c) > 0 ? num(c) : (r.extra ? 0 : autoVk(r)); };
 const batches = r => int(S.plan.qty[r.id]);
 const drawer = r => int(S.schublade.qty[r.id]);
+const ziel = () => S.preise.ziel === undefined || S.preise.ziel === '' ? 20 : int(S.preise.ziel);
+const openOrders = () => (S.bestellungen.list || []).filter(o => !o.done);
+function ordered() { const q = {}; openOrders().forEach(o => (o.items || []).forEach(it => { q[it.id] = (q[it.id] || 0) + int(it.n); })); return q; }
+function shortfall(r, ord) { return Math.max(0, ziel() + (ord[r.id] || 0) - drawer(r)); }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const canBatches = r => Math.min(...r.ing.map(([k, a]) => Math.floor(int(S.lager[k]) / a)));
 const limiter = r => r.ing.slice().sort((x, y) => int(S.lager[x[0]]) / x[1] - int(S.lager[y[0]]) / y[1])[0][0];
 
 /* ---------- Gerüst ---------- */
 $('planList').innerHTML = CATS.map(c => `<div class="cat">${esc(c)}</div>` + RECIPES.filter(r => r.cat === c).map(r => `
   <div class="prow" id="row-${r.id}">
-    <div><div class="n">${esc(r.n)}<span class="pill" id="pd-${r.id}" title="In der Schublade" hidden></span></div><div class="u">${esc(r.u.length ? r.u.join(', ') : ingText(r))}</div></div>
+    <div><div class="n">${esc(r.n)}<span class="pill" id="pd-${r.id}" title="In der Schublade" hidden></span><span class="pill need" id="ps-${r.id}" hidden></span></div><div class="u">${esc(r.u.length ? r.u.join(', ') : ingText(r))}</div></div>
     <div class="num c mute" id="pc-${r.id}"></div>
     <div class="num v" id="pv-${r.id}"></div>
     <div class="num m" id="pm-${r.id}"></div>
@@ -329,7 +387,7 @@ $('meds').innerHTML = RECIPES.map(r => `
   </div>`).join('') + '<p class="mute" id="noMatch" hidden>Kein Mittel passt.</p>';
 $('drawerList').innerHTML = CATS.map(c => `<div class="cat">${esc(c)}</div>` + RECIPES.filter(r => r.cat === c).map(r => `
   <div class="prow drow" id="drow-${r.id}">
-    <div><div class="n">${esc(r.n)}</div><div class="u">${esc(r.u.length ? r.u.join(', ') : r.cat)}</div></div>
+    <div><div class="n">${esc(r.n)}<span class="pill" id="dn-${r.id}"></span></div><div class="u">${esc(r.u.length ? r.u.join(', ') : r.cat)}</div></div>
     <div class="num v mute" id="dv-${r.id}"></div>
     <div class="step">
       <button type="button" data-dstep="-1" data-id="${r.id}" aria-label="${esc(r.n)} eins weniger">–</button>
@@ -338,7 +396,7 @@ $('drawerList').innerHTML = CATS.map(c => `<div class="cat">${esc(c)}</div>` + R
     </div>
   </div>`).join('')).join('') + `<div class="cat">${esc(EXTRAS[0].cat)}</div>` + EXTRAS.map(r => `
   <div class="prow drow xrow" id="drow-${r.id}">
-    <div><div class="n">${esc(r.n)}</div><div class="u"><label for="vk-${r.id}">Verkaufspreis je Stück</label> <input class="f xvk" inputmode="decimal" id="vk-${r.id}" data-vk="${r.id}" placeholder="0,00 $"></div></div>
+    <div><div class="n">${esc(r.n)}<span class="pill" id="dn-${r.id}"></span></div><div class="u"><label for="vk-${r.id}">Verkaufspreis je Stück</label> <input class="f xvk" inputmode="decimal" id="vk-${r.id}" data-vk="${r.id}" placeholder="0,00 $"></div></div>
     <div class="num v mute" id="dv-${r.id}"></div>
     <div class="step">
       <button type="button" data-dstep="-1" data-id="${r.id}" aria-label="${esc(r.n)} eins weniger">–</button>
@@ -355,6 +413,7 @@ function syncInputs() {
     setField($('st-' + i.k), int(S.lager[i.k]) ? String(int(S.lager[i.k])) : '');
   });
   setField($('pr-markup'), String(num(S.preise.markup)));
+  setField($('ziel'), String(ziel()));
   syncExtras();
   RECIPES.forEach(r => {
     setField($('q-' + r.id), batches(r) ? String(batches(r)) : '');
@@ -440,6 +499,7 @@ function update() {
     $('dv-' + r.id).textContent = d ? (v ? money(d * v) : 'kein Preis') : '–';
   });
   $('noMatch').hidden = list.length > 0;
+  renderOrders();
   $('drawerSum').innerHTML = `
     <div class="tot"><span class="mute">Stück gesamt</span><b class="num">${dPieces}</b></div>
     <div class="tot"><span class="mute">Sorten vorrätig</span><span class="num">${dKinds} von ${ALL.length}</span></div>
@@ -497,7 +557,8 @@ function save(key) {
 
 document.addEventListener('input', e => {
   const t = e.target, d = t.dataset;
-  if (d.pr) { S.preise[d.pr] = num(t.value); save('preise'); }
+  if (d.ziel) { S.preise.ziel = t.value.trim() === '' ? '' : int(t.value); save('preise'); }
+  else if (d.pr) { S.preise[d.pr] = num(t.value); save('preise'); }
   else if (d.st) { S.lager[d.st] = int(t.value); save('lager'); }
   else if (d.q) { S.plan.qty[d.q] = int(t.value); save('plan'); }
   else if (d.dr) { S.schublade.qty[d.dr] = int(t.value); const o = t.id.startsWith('ds-') ? $('dr-' + d.dr) : $('ds-' + d.dr); if (o) o.value = t.value; save('schublade'); }
@@ -518,6 +579,81 @@ $('copyDrawer').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(['Bathory Drug Store – Schublade', ...(rows.length ? rows : ['leer'])].join('\n')); toast('Bestand kopiert'); }
   catch (e) { toast('Kopieren nicht erlaubt'); }
 });
+/* ---------- Bestellungen ---------- */
+const optHtml = ALL.map(r => `<option value="${r.id}">${esc(r.n)}</option>`).join('');
+function addItemRow(id, n) {
+  const row = document.createElement('div'); row.className = 'oit';
+  row.innerHTML = `<select aria-label="Mittel"><option value="">– Mittel wählen –</option>${optHtml}</select><input class="f" inputmode="numeric" placeholder="Stk" aria-label="Stückzahl"><button type="button" aria-label="Position entfernen">×</button>`;
+  if (id) row.querySelector('select').value = id;
+  if (n) row.querySelector('input').value = n;
+  row.querySelector('button').addEventListener('click', () => { row.remove(); if (!$('oItems').children.length) addItemRow(); });
+  $('oItems').appendChild(row);
+}
+addItemRow();
+$('oAdd').addEventListener('click', () => addItemRow());
+$('orderForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const items = [...$('oItems').children].map(r => ({id: r.querySelector('select').value, n: int(r.querySelector('input').value)})).filter(it => it.id && it.n > 0);
+  const kunde = $('oKunde').value.trim();
+  if (!kunde) { toast('Bitte einen Kunden eintragen'); return; }
+  if (!items.length) { toast('Bitte mindestens eine Position mit Stückzahl'); return; }
+  S.bestellungen.list = (S.bestellungen.list || []).concat([{id: uid(), kunde, bis: $('oDatum').value.trim(), notiz: $('oNotiz').value.trim(), items, at: Date.now(), by: me || 'ohne Namen', done: false}]);
+  $('orderForm').reset(); $('oItems').innerHTML = ''; addItemRow();
+  save('bestellungen'); toast('Bestellung gespeichert');
+});
+const BY_ID = Object.fromEntries(ALL.map(r => [r.id, r]));
+function renderOrders() {
+  const open = openOrders().slice().sort((a, b) => a.at - b.at);
+  const done = (S.bestellungen.list || []).filter(o => o.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 15);
+  $('openCount').textContent = open.length ? open.length + ' offen' : '';
+  const nav = $('navOrders'); nav.hidden = !open.length; nav.textContent = open.length;
+  $('openOrders').innerHTML = open.map(o => {
+    const allThere = (o.items || []).every(it => BY_ID[it.id] && drawer(BY_ID[it.id]) >= int(it.n));
+    return `<div class="order">
+      <div class="oh"><b>${esc(o.kunde)}</b>${o.bis ? `<span class="mute">bis ${esc(o.bis)}</span>` : ''}<span class="mute" style="margin-left:auto;font-size:13px">${esc(ago(o.at))} · ${esc(o.by || '')}</span></div>
+      <ul>${(o.items || []).map(it => { const r = BY_ID[it.id]; if (!r) return ''; const have = drawer(r), ok = have >= int(it.n);
+        return `<li><span>${int(it.n)}× ${esc(r.n)}</span><span class="${ok ? 'ok' : 'warnc'}">${ok ? 'in Schublade' : 'fehlt ' + (int(it.n) - have)}</span></li>`; }).join('')}</ul>
+      ${o.notiz ? `<p class="hint">${esc(o.notiz)}</p>` : ''}
+      <div class="actions">
+        <button class="btn solid" data-deliver="${esc(o.id)}" ${allThere ? '' : 'title="Nicht alles in der Schublade – es wird abgezogen, was da ist"'}>Ausgeliefert · aus Schublade abziehen</button>
+        <button class="btn" data-odel="${esc(o.id)}">Löschen</button>
+      </div>
+    </div>`;
+  }).join('') || '<p class="mute">Keine offenen Bestellungen.</p>';
+  $('doneOrders').innerHTML = done.map(o => `<div class="order done"><div class="oh"><b>${esc(o.kunde)}</b><span class="mute">${(o.items || []).map(it => BY_ID[it.id] ? int(it.n) + '× ' + esc(BY_ID[it.id].n) : '').filter(Boolean).join(', ')}</span><span class="mute" style="margin-left:auto;font-size:13px">ausgeliefert ${esc(ago(o.doneAt))}</span></div></div>`).join('') || '<p class="mute">Noch nichts erledigt.</p>';
+
+  // Vorschlag + Soll-Anzeigen
+  const ord = ordered();
+  let totalCharges = 0, kinds = 0;
+  ALL.forEach(r => {
+    const f = shortfall(r, ord), dn = $('dn-' + r.id);
+    if (dn) { dn.className = 'pill ' + (f ? 'need' : 'okp'); dn.textContent = f ? (r.extra ? 'nachkaufen ' : 'fehlt ') + f + (ord[r.id] ? ' · ' + ord[r.id] + ' bestellt' : '') : 'Ziel erreicht'; }
+    if (r.extra) return;
+    const ch = Math.ceil(f / r.out), ps = $('ps-' + r.id);
+    ps.hidden = !ch; ps.textContent = 'Vorschlag ' + ch;
+    if (ch) { totalCharges += ch; kinds++; }
+  });
+  const ex = EXTRAS.filter(r => shortfall(r, ord)).map(r => shortfall(r, ord) + '× ' + r.n);
+  $('suggText').textContent = (kinds ? kinds + ' Sorten · ' + totalCharges + ' Chargen zum Herstellen' : 'Alle Sorten haben ihren Zielbestand.') + (ex.length ? ' · Nachkaufen: ' + ex.join(', ') : '') + (openOrders().length ? ' · ' + openOrders().length + ' offene Bestellung(en) eingerechnet' : '');
+}
+document.addEventListener('click', e => {
+  const dl = e.target.closest('[data-deliver]'), od = e.target.closest('[data-odel]');
+  if (dl) {
+    const o = (S.bestellungen.list || []).find(x => x.id === dl.dataset.deliver); if (!o) return;
+    (o.items || []).forEach(it => { S.schublade.qty[it.id] = Math.max(0, int(S.schublade.qty[it.id]) - int(it.n)); });
+    S.bestellungen.list = S.bestellungen.list.map(x => x.id === o.id ? {...x, done: true, doneAt: Date.now(), doneBy: me || 'ohne Namen'} : x);
+    syncInputs(); save('schublade'); save('bestellungen'); toast('Ausgeliefert – Schublade aktualisiert');
+  } else if (od) {
+    if (od.dataset.sure !== '1') { od.dataset.sure = '1'; od.textContent = 'Wirklich löschen?'; setTimeout(() => { od.dataset.sure = ''; od.textContent = 'Löschen'; }, 3000); return; }
+    S.bestellungen.list = S.bestellungen.list.filter(x => x.id !== od.dataset.odel);
+    save('bestellungen'); toast('Bestellung gelöscht');
+  }
+});
+$('applySugg').addEventListener('click', () => {
+  const ord = ordered(); const q = {};
+  RECIPES.forEach(r => { const ch = Math.ceil(shortfall(r, ord) / r.out); if (ch) q[r.id] = ch; });
+  S.plan.qty = q; syncInputs(); save('plan'); toast('Vorschlag in die Planung übernommen');
+});
 $('resetPlan').addEventListener('click', () => { S.plan.qty = {}; syncInputs(); save('plan'); toast('Alle Chargen auf 0 gesetzt'); });
 $('copyList').addEventListener('click', async () => {
   const need = needs(), lines = ['Bathory Drug Store – Einkaufsliste'];
@@ -537,7 +673,7 @@ $('copyList').addEventListener('click', async () => {
 });
 
 function route() {
-  const h = location.hash.slice(1), v = ['planung', 'lager', 'schublade', 'kalkulation'].includes(h) ? h : 'planung';
+  const h = location.hash.slice(1), v = ['planung', 'lager', 'bestellungen', 'schublade', 'kalkulation'].includes(h) ? h : 'planung';
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   document.querySelectorAll('nav a').forEach(a => { if (a.dataset.v === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
@@ -582,6 +718,7 @@ function resolveNames() {}
         const {by, at, ...rest} = d;
         if (key === 'plan') S.plan = {qty: rest.qty || {}};
         else if (key === 'schublade') S.schublade = {qty: rest.qty || {}};
+        else if (key === 'bestellungen') S.bestellungen = {list: Array.isArray(rest.list) ? rest.list : []};
         else if (key === 'vk') S.vk = {custom: rest.custom || {}};
         else S[key] = Object.assign(S[key], rest);
         S.meta[key] = {by, at};
